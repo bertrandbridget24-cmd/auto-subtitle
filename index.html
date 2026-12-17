@@ -179,6 +179,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
         <button id="exp" class="hot">匯出剪輯後的 MP4</button>
         <label class="row" style="gap:8px"><input id="burn" type="checkbox"> 把字幕燒進畫面</label>
         <label class="row" style="gap:8px"><input id="emb" type="checkbox"> 另外嵌入可開關的字幕軌</label>
+        <select id="res" aria-label="匯出解析度"><option value="orig">原始解析度</option><option value="1080">最高 1080p</option><option value="720">最高 720p（最快、最省記憶體）</option></select>
       </div>
       <div class="bar"><i id="expBar"></i></div>
       <div id="expSt" class="status mut">第一次匯出需下載約 31 MB 的影片處理元件，之後會快取。</div>
@@ -246,7 +247,7 @@ details ul{margin:0;padding-inline-start:1.2em;max-width:80ch}
     <li>模型第一次需下載（Tiny 約 40 MB、Base 約 80 MB、Small 約 250 MB），之後瀏覽器會快取。</li>
     <li>Whisper 常會自動省略「嗯、呃」這類語助詞，所以贅字大多是靠「剪停頓」剪掉；整段只有贅字的字幕段才會被標成「贅字」。</li>
     <li>標成「疑似幻聽」的段落，是 AI 在安靜處常見的亂補字（例如「字幕由…提供」「請訂閱」），請自行確認。</li>
-    <li>匯出 MP4 會重新編碼，速度約為影片長度的 0.5～2 倍時間，視電腦效能而定。建議影片在 500 MB 以內。</li>
+    <li>匯出 MP4 會重新編碼，速度約為影片長度的 0.5～2 倍時間，視電腦效能而定。長影片或高解析度影片建議選「最高 720p」，速度快很多也比較不會記憶體不足。</li>
     <li>辨識結果會轉成台灣繁體中文，專有名詞仍可能需要手動修正。</li>
   </ul>
 </details>
@@ -308,7 +309,7 @@ self.onmessage = async (e) => {
 const $ = id => document.getElementById(id);
 const SR = 16000, FR = 0.01;
 const S = { file: null, url: null, audio: null, dur: 0, db: null, peaks: null, segs: [], removed: [], keep: [] };
-const DEF = { sil: true, th: -38, min: 0.6, pad: 0.12, fill: true, model: 'onnx-community/whisper-base', dev: 'auto', emb: false, burn: true, fs: 6, pos: 6, maxc: 16, cs: 'stroke', fc: '#ffffff', punc: true };
+const DEF = { sil: true, th: -38, min: 0.6, pad: 0.12, fill: true, model: 'onnx-community/whisper-base', dev: 'auto', emb: false, burn: true, res: '1080', fs: 6, pos: 6, maxc: 16, cs: 'stroke', fc: '#ffffff', punc: true };
 let SET = DEF;
 try { SET = Object.assign({}, DEF, JSON.parse(localStorage.getItem('autocut-settings') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('autocut-settings', JSON.stringify(SET)); } catch (e) {} };
@@ -341,7 +342,7 @@ function bindSettings() {
     $(k).value = SET[k]; $(k + 'O').textContent = outs[k](SET[k]);
     $(k).addEventListener('input', () => { SET[k] = +$(k).value; $(k + 'O').textContent = outs[k](SET[k]); save(); recompute(); });
   }
-  for (const k of ['model', 'dev']) { $(k).value = SET[k]; $(k).addEventListener('change', () => { SET[k] = $(k).value; save(); }); }
+  for (const k of ['model', 'dev', 'res']) { $(k).value = SET[k]; $(k).addEventListener('change', () => { SET[k] = $(k).value; save(); }); }
 }
 
 /* ---------- 讀取影片與音訊 ---------- */
@@ -354,19 +355,24 @@ async function openFile(f) {
   $('drop').hidden = true; $('work').hidden = false;
   S.segs = []; UND.length = RED.length = 0; updUndo(); renderList(); $('asr').disabled = true;
   setStatus('asrSt', `正在讀取音訊（${mb(f.size)}）…`);
-  let ab;
-  try {
-    const buf = await f.arrayBuffer();
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new Ctx({ sampleRate: SR });
-    try { ab = await ctx.decodeAudioData(buf); } finally { ctx.close(); }
-  } catch (e) {
-    setStatus('asrSt', '無法讀取這個檔案的音訊。請確認影片有聲音，或先轉成 MP4（H.264＋AAC）再試。', true);
-    return;
+  let mono = null;
+  if (f.size < 600 * 1048576) {
+    try {
+      const buf = await f.arrayBuffer();
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx({ sampleRate: SR });
+      let ab; try { ab = await ctx.decodeAudioData(buf); } finally { ctx.close(); }
+      const ch = ab.numberOfChannels; mono = new Float32Array(ab.length);
+      for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < ab.length; i++) mono[i] += d[i] / ch; }
+    } catch (e) { mono = null; }
   }
-  const n = ab.length, ch = ab.numberOfChannels, mono = new Float32Array(n);
-  for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
-  S.audio = mono; S.dur = ab.duration;
+  if (!mono) {
+    try { setStatus('asrSt', '檔案較大，改用影片處理元件抽出聲音…'); mono = await extractAudio(); }
+    catch (e) { console.error(e); setStatus('asrSt', '無法讀取這個檔案的音訊。請確認影片有聲音，或先轉成 MP4（H.264＋AAC）再試。', true); return; }
+  }
+  if (S.file !== f) return;
+  const n = mono.length;
+  S.audio = mono; S.dur = n / SR;
   const fl = Math.round(SR * FR), nf = Math.ceil(n / fl), db = new Float32Array(nf);
   for (let i = 0; i < nf; i++) { let s = 0, a = i * fl, b = Math.min(n, a + fl); for (let j = a; j < b; j++) s += mono[j] * mono[j]; db[i] = 20 * Math.log10(Math.sqrt(s / Math.max(1, b - a)) + 1e-9); }
   S.db = db; S.peaks = null;
@@ -745,10 +751,32 @@ const FFV = 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/', COR
 let ff = null, lastLog = '', resUrl = null, resFile = null;
 $('resDl').addEventListener('click', () => { if (resFile) download(resFile.blob, resFile.name); });
 function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('無法載入 ' + src)); document.head.append(s); }); }
+let ffSt = 'expSt', mounted = null;
+/* 用 WORKERFS 掛載原檔：ffmpeg 直接邊讀邊處理，不把整支影片複製進記憶體 */
+async function mountInput(f) {
+  if (mounted === S.file) return '/in/' + S.file.name;
+  if (mounted) { try { await f.unmount('/in'); } catch (e) {} }
+  try { await f.createDir('/in'); } catch (e) {}
+  await f.mount('WORKERFS', { files: [S.file] }, '/in');
+  mounted = S.file; return '/in/' + S.file.name;
+}
+async function extractAudio() {
+  ffSt = 'asrSt';
+  let f; try { f = await getFF(); } finally { ffSt = 'expSt'; }
+  let inP;
+  try { inP = await mountInput(f); }
+  catch (e) { inP = 'ain.bin'; await f.writeFile(inP, new Uint8Array(await S.file.arrayBuffer())); }
+  setStatus('asrSt', '抽出聲音中…');
+  const code = await f.exec(['-i', inP, '-vn', '-ac', '1', '-ar', String(SR), '-f', 'f32le', 'a.raw']);
+  if (code !== 0) throw new Error(lastLog);
+  const d = await f.readFile('a.raw'); try { await f.deleteFile('a.raw'); } catch (e) {}
+  if (inP === 'ain.bin') { try { await f.deleteFile(inP); } catch (e) {} }
+  return new Float32Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength - d.byteLength % 4));
+}
 async function blobURL(url, type, label) {
   const r = await fetch(url); if (!r.ok) throw new Error('下載失敗：' + url);
   const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let got = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; setStatus('expSt', `下載${label}：${mb(got)}${total ? ' / ' + mb(total) : ''}`); if (total) setBar('expBar', got / total); }
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; setStatus(ffSt, `下載${label}：${mb(got)}${total ? ' / ' + mb(total) : ''}`); if (total) setBar(ffSt === 'asrSt' ? 'asrBar' : 'expBar', got / total); }
   return URL.createObjectURL(new Blob(parts, { type }));
 }
 async function getFF() {
@@ -771,11 +799,16 @@ $('exp').addEventListener('click', async () => {
   try {
     const f = await getFF();
     setStatus('expSt', '準備影片中…');
-    await f.writeFile(inN, new Uint8Array(await S.file.arrayBuffer()));
+    let inP;
+    try { inP = await mountInput(f); }
+    catch (e) { inP = inN; await f.writeFile(inN, new Uint8Array(await S.file.arrayBuffer())); }
     const enc = s => new TextEncoder().encode(s);
-    const cl = cues(true), W = $('vid').videoWidth, H = $('vid').videoHeight;
+    const cl = cues(true), sW = $('vid').videoWidth, sH = $('vid').videoHeight;
+    const lim = SET.res === 'orig' ? Infinity : +SET.res, k = sW && sH ? Math.min(1, lim / Math.min(sW, sH)) : 1;
+    const W = Math.round(sW * k / 2) * 2, H = Math.round(sH * k / 2) * 2;
+    const sc = W && H && (W !== sW || H !== sH) ? `,scale=${W}:${H}` : '';
     const burn = !!(SET.burn && cl.length && W && H), emb = !!(SET.emb && cl.length);
-    const args = ['-i', inN], files = [inN, 'fc.txt', 'out.mp4'];
+    const args = ['-i', inP], files = [inN, 'fc.txt', 'out.mp4'];
     if (burn) {
       await f.writeFile('blank.png', await renderCaption('', W, H)); files.push('blank.png');
       const L = ['ffconcat version 1.0']; let t = 0;
@@ -791,7 +824,7 @@ $('exp').addEventListener('click', async () => {
       args.push('-f', 'concat', '-safe', '0', '-i', 'subs.txt');
     }
     const sel = S.keep.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join('+');
-    const vchain = burn ? `[0:v]fps=30,select='${sel}',setpts=N/30/TB[v0];[v0][1:v]overlay=0:0:format=auto[v]` : `[0:v]fps=30,select='${sel}',setpts=N/30/TB[v]`;
+    const vchain = burn ? `[0:v]fps=30,select='${sel}',setpts=N/30/TB${sc}[v0];[v0][1:v]overlay=0:0:format=auto[v]` : `[0:v]fps=30,select='${sel}',setpts=N/30/TB${sc}[v]`;
     await f.writeFile('fc.txt', enc(`${vchain};[0:a]aselect='${sel}',asetpts=N/SR/TB[a]`));
     if (emb) { await f.writeFile('s.srt', enc(buildSrt(true))); files.push('s.srt'); args.push('-i', 's.srt'); }
     args.push('-filter_complex_script', 'fc.txt', '-map', '[v]', '-map', '[a]');
