@@ -51,7 +51,7 @@ select{min-height:44px;padding:0 10px;border-radius:10px;border:2px solid var(--
 <header class="sea">
   <div class="top">
     <h1>自動字幕剪輯</h1>
-    <p>上傳影片，AI 轉出中文逐字稿，自動剪掉停頓與贅字，再匯出 SRT 字幕檔和剪好的 MP4。全部在你的瀏覽器裡處理，影片不會上傳到任何伺服器。</p>
+    <p>上傳影片，AI 轉出中文逐字稿，自動剪掉停頓與贅字，再匯出 SRT 字幕檔和剪好的影片（MP4 或 MOV，可選壓縮程度）。全部在你的瀏覽器裡處理，影片不會上傳到任何伺服器。</p>
   </div>
   <div aria-hidden="true">
     <span class="bub" style="--l:4%;--s:10px;--d:7s;--w:0s"></span>
@@ -180,10 +180,12 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
         <button id="srtC" disabled>下載 SRT（剪輯後時間軸）</button>
       </div>
       <div class="row" style="margin-top:12px">
-        <button id="exp" class="hot">匯出剪輯後的 MP4</button>
+        <button id="exp" class="hot">匯出剪輯後的影片</button>
         <label class="row" style="gap:8px"><input id="burn" type="checkbox"> 把字幕燒進畫面</label>
         <label class="row" style="gap:8px"><input id="emb" type="checkbox"> 另外嵌入可開關的字幕軌</label>
         <select id="res" aria-label="匯出解析度"><option value="orig">原始解析度</option><option value="1080">最高 1080p</option><option value="720">最高 720p（最快、最省記憶體）</option></select>
+        <select id="cq" aria-label="壓縮程度"><option value="hq">高畫質（檔案最大）</option><option value="std">標準</option><option value="small">小檔案（畫質略降、較慢）</option><option value="tiny">最小檔案（適合傳訊息、較慢）</option></select>
+        <select id="fmt" aria-label="輸出格式"><option value="mp4">MP4 格式</option><option value="mov">MOV 格式</option></select>
       </div>
       <div class="bar"><i id="expBar"></i></div>
       <div id="expSt" class="status mut">第一次匯出需下載約 31 MB 的影片處理元件，之後會快取。</div>
@@ -247,11 +249,12 @@ details ul{margin:0;padding-inline-start:1.2em;max-width:80ch}
 <details class="card">
   <summary>使用說明與限制</summary>
   <ul>
-    <li>流程：選影片 → 開始轉逐字稿 → 調整剪輯設定、修改字幕 → 下載 SRT 或匯出 MP4。不轉逐字稿也可以只剪停頓。</li>
+    <li>流程：選影片 → 開始轉逐字稿 → 調整剪輯設定、修改字幕 → 下載 SRT 或匯出影片。不轉逐字稿也可以只剪停頓。</li>
     <li>模型第一次需下載（Tiny 約 40 MB、Base 約 80 MB、Small 約 250 MB），之後瀏覽器會快取。</li>
     <li>Whisper 常會自動省略「嗯、呃」這類語助詞，所以贅字大多是靠「剪停頓」剪掉；整段只有贅字的字幕段才會被標成「贅字」。</li>
     <li>標成「疑似幻聽」的段落，是 AI 在安靜處常見的亂補字（例如「字幕由…提供」「請訂閱」），請自行確認。</li>
-    <li>匯出 MP4 會重新編碼，速度約為影片長度的 0.5～2 倍時間，視電腦效能而定。長影片或高解析度影片建議選「最高 720p」，速度快很多也比較不會記憶體不足。</li>
+    <li>壓縮程度：由「高畫質」到「最小檔案」，檔案依序變小、畫質依序降低；以測試影片為例，「小檔案」約為「標準」的 1/3，「最小檔案」約 1/5（實際比例依影片內容而定）。「小檔案」「最小檔案」處理時間會稍長。輸出可選 MP4 或 MOV，兩者畫質相同；MOV 適合 iPhone、Mac 或 Final Cut 等剪輯軟體。</li>
+    <li>匯出影片會重新編碼，速度約為影片長度的 0.5～2 倍時間，視電腦效能而定。長影片或高解析度影片建議選「最高 720p」，速度快很多也比較不會記憶體不足。</li>
     <li>辨識結果會轉成台灣繁體中文，專有名詞仍可能需要手動修正。</li>
   </ul>
 </details>
@@ -313,7 +316,7 @@ self.onmessage = async (e) => {
 const $ = id => document.getElementById(id);
 const SR = 16000, FR = 0.01;
 const S = { file: null, url: null, audio: null, dur: 0, db: null, peaks: null, segs: [], removed: [], keep: [] };
-const DEF = { sil: true, th: -38, min: 0.6, pad: 0.12, fill: true, model: 'onnx-community/whisper-base', dev: 'auto', emb: false, burn: true, res: '1080', fs: 6, pos: 6, maxc: 16, cs: 'stroke', fc: '#ffffff', punc: true };
+const DEF = { sil: true, th: -38, min: 0.6, pad: 0.12, fill: true, model: 'onnx-community/whisper-base', dev: 'auto', emb: false, burn: true, res: '1080', cq: 'std', fmt: 'mp4', fs: 6, pos: 6, maxc: 16, cs: 'stroke', fc: '#ffffff', punc: true };
 let SET = DEF;
 let stored = {};
 try { stored = JSON.parse(localStorage.getItem('autocut-settings') || '{}'); } catch (e) {}
@@ -349,7 +352,7 @@ function bindSettings() {
     $(k).value = SET[k]; $(k + 'O').textContent = outs[k](SET[k]);
     $(k).addEventListener('input', () => { SET[k] = +$(k).value; $(k + 'O').textContent = outs[k](SET[k]); save(); recompute(); });
   }
-  for (const k of ['model', 'dev', 'res']) { $(k).value = SET[k]; $(k).addEventListener('change', () => { SET[k] = $(k).value; save(); }); }
+  for (const k of ['model', 'dev', 'res', 'cq', 'fmt']) { $(k).value = SET[k]; $(k).addEventListener('change', () => { SET[k] = $(k).value; save(); }); }
 }
 
 /* ---------- 讀取影片與音訊 ---------- */
@@ -758,6 +761,13 @@ $('srtC').addEventListener('click', () => download(new Blob([buildSrt(true)], { 
 /* ---------- 匯出 MP4（ffmpeg.wasm） ---------- */
 const FFV = 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/', CORE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm/';
 let ff = null, lastLog = '', resUrl = null, resFile = null;
+/* 壓縮程度：crf 越大檔案越小；較慢的 preset 在同畫質下檔案小很多 */
+const CQ = {
+  hq: { crf: 19, preset: 'superfast', ab: '160k' },
+  std: { crf: 24, preset: 'superfast', ab: '128k' },
+  small: { crf: 27, preset: 'veryfast', ab: '96k' },
+  tiny: { crf: 31, preset: 'veryfast', ab: '64k' }
+};
 /* 把要保留的區間分組，每組輸出長度最多 maxOut 秒（必要時把一個區間切開） */
 function groups(keep, maxOut) {
   const G = []; let cur = [], len = 0;
@@ -831,7 +841,8 @@ $('exp').addEventListener('click', async () => {
     const W = Math.round(sW * k / 2) * 2, H = Math.round(sH * k / 2) * 2;
     const sc = W && H && (W !== sW || H !== sH) ? `,scale=${W}:${H}` : '';
     const burn = !!(SET.burn && cl.length && W && H), emb = !!(SET.emb && cl.length);
-    files.push(inN, 'fc.txt', 'subs.txt', 'parts.txt', 'out.mp4');
+    const Q = CQ[SET.cq] || CQ.std, ext2 = SET.fmt === 'mov' ? 'mov' : 'mp4', outN = 'out.' + ext2;
+    files.push(inN, 'fc.txt', 'subs.txt', 'parts.txt', outN);
     if (SET.burn && !burn) setStatus('expSt', cl.length ? '這個檔案沒有畫面，無法燒字幕，只匯出聲音剪輯。' : '還沒有逐字稿，這次匯出不含字幕。');
     if (burn) {
       await f.writeFile('blank.png', await renderCaption('', W, H)); files.push('blank.png');
@@ -862,7 +873,7 @@ $('exp').addEventListener('click', async () => {
       const vchain = burn ? `[0:v]fps=30,select='${sel}',setpts=N/30/TB${sc}[v0];[v0][1:v]overlay=0:0:format=auto[v]` : `[0:v]fps=30,select='${sel}',setpts=N/30/TB${sc}[v]`;
       await f.writeFile('fc.txt', enc(`${vchain};[0:a]aselect='${sel}',asetpts=N/SR/TB[a]`));
       const pn = `p${gi}.mp4`; parts.push(pn); files.push(pn);
-      args.push('-filter_complex_script', 'fc.txt', '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-t', glen.toFixed(3), pn);
+      args.push('-filter_complex_script', 'fc.txt', '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', Q.preset, '-crf', String(Q.crf), '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', Q.ab, '-ar', '48000', '-t', glen.toFixed(3), pn);
       lastLog = '';
       const timer = setInterval(() => {
         const m = /time=(\d+):(\d+):([\d.]+)/.exec(lastLog);
@@ -880,17 +891,17 @@ $('exp').addEventListener('click', async () => {
     if (emb) { await f.writeFile('s.srt', enc(buildSrt(true))); files.push('s.srt'); cargs.push('-i', 's.srt'); }
     cargs.push('-map', '0:v', '-map', '0:a');
     if (emb) cargs.push('-map', '1:s', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=chi');
-    cargs.push('-c:v', 'copy', '-c:a', 'copy', '-movflags', '+faststart', 'out.mp4');
+    cargs.push('-c:v', 'copy', '-c:a', 'copy', '-movflags', '+faststart', outN);
     const code2 = await f.exec(cargs);
     if (code2 !== 0) throw new Error('合併失敗（' + lastLog + '）');
     for (const n of parts) { try { await f.deleteFile(n); } catch (e) {} }
-    const data = await f.readFile('out.mp4');
-    const blob = new Blob([data.buffer], { type: 'video/mp4' });
+    const data = await f.readFile(outN);
+    const blob = new Blob([data.buffer], { type: ext2 === 'mov' ? 'video/quicktime' : 'video/mp4' });
     if (resUrl) URL.revokeObjectURL(resUrl);
-    resUrl = URL.createObjectURL(blob);
-    resFile = { blob, name: `${today()}_${baseName()}_${burn ? '字幕版' : '剪輯後'}.mp4` };
+    resUrl = URL.createObjectURL(new Blob([data.buffer], { type: 'video/mp4' }));
+    resFile = { blob, name: `${today()}_${baseName()}_${burn ? '字幕版' : '剪輯後'}.${ext2}` };
     $('res').src = resUrl; $('resBox').hidden = false;
-    $('resInfo').textContent = `${mb(data.length)}，長度 ${fmt(kd)}${burn ? '，已燒入字幕' : ''}`;
+    $('resInfo').textContent = `${ext2.toUpperCase()}，${mb(data.length)}（原檔 ${mb(S.file.size)}），長度 ${fmt(kd)}${burn ? '，已燒入字幕' : ''}`;
     setBar('expBar', 1); setStatus('expSt', '完成！請在下方預覽，確認沒問題再按「下載這支影片」。');
     $('resBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
