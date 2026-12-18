@@ -107,6 +107,9 @@ main{max-width:1240px;margin:0 auto;padding:0 20px 40px}
 video{width:100%;max-height:52vh;background:#000;border-radius:12px;display:block}
 .vw{position:relative}
 .cap{position:absolute;left:0;top:0;pointer-events:none}
+.pick{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid var(--sea);color:var(--sea);font-weight:500;cursor:pointer}
+.pick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.pick:focus-within{outline:3px solid var(--acc);outline-offset:2px}
 #capHit{position:absolute;cursor:ns-resize;border:2px dashed transparent;border-radius:6px;touch-action:none}
 #capHit:hover,#capHit.drag{border-color:var(--acc)}
 input[type=color]{width:56px;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:2px}
@@ -138,7 +141,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
         <div>剪掉<b id="stP">–</b></div>
         <div>剪除段數<b id="stN">–</b></div>
       </div>
-      <p class="mut" style="margin:8px 0 0">波形上粉紅色的區域會被剪掉；點波形可以跳到該時間。</p>
+      <p class="mut" style="margin:8px 0 0">波形上橘色的區域會被剪掉；點波形可以跳到該時間。</p>
+      <div class="row" style="margin-top:10px"><label class="pick">重新選擇影片<input id="file2" type="file" accept="video/*,audio/*"></label><span class="mut">選同一支影片會保留逐字稿；選不同影片則重新開始。</span></div>
     </section>
 
     <section class="card">
@@ -311,7 +315,10 @@ const SR = 16000, FR = 0.01;
 const S = { file: null, url: null, audio: null, dur: 0, db: null, peaks: null, segs: [], removed: [], keep: [] };
 const DEF = { sil: true, th: -38, min: 0.6, pad: 0.12, fill: true, model: 'onnx-community/whisper-base', dev: 'auto', emb: false, burn: true, res: '1080', fs: 6, pos: 6, maxc: 16, cs: 'stroke', fc: '#ffffff', punc: true };
 let SET = DEF;
-try { SET = Object.assign({}, DEF, JSON.parse(localStorage.getItem('autocut-settings') || '{}')); } catch (e) {}
+let stored = {};
+try { stored = JSON.parse(localStorage.getItem('autocut-settings') || '{}'); } catch (e) {}
+SET = Object.assign({}, DEF, stored);
+if (!('res' in stored) && (/iPad|iPhone|iPod|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) SET.res = '720';
 const save = () => { try { localStorage.setItem('autocut-settings', JSON.stringify(SET)); } catch (e) {} };
 
 /* ---------- 小工具 ---------- */
@@ -348,11 +355,13 @@ function bindSettings() {
 /* ---------- 讀取影片與音訊 ---------- */
 async function openFile(f) {
   if (!f) return;
+  const same = !!(S.file && S.audio && f.name === S.file.name && f.size === S.file.size);
   S.file = f;
   if (S.url) URL.revokeObjectURL(S.url);
   S.url = URL.createObjectURL(f);
   $('vid').src = S.url;
   $('drop').hidden = true; $('work').hidden = false;
+  if (same) { setStatus('expSt', '已重新連結同一支影片，逐字稿和編輯都保留，可以再匯出一次。'); return; }
   S.segs = []; UND.length = RED.length = 0; updUndo(); renderList(); $('asr').disabled = true;
   setStatus('asrSt', `正在讀取音訊（${mb(f.size)}）…`);
   let mono = null;
@@ -749,6 +758,19 @@ $('srtC').addEventListener('click', () => download(new Blob([buildSrt(true)], { 
 /* ---------- 匯出 MP4（ffmpeg.wasm） ---------- */
 const FFV = 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/', CORE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm/';
 let ff = null, lastLog = '', resUrl = null, resFile = null;
+/* 把要保留的區間分組，每組輸出長度最多 maxOut 秒（必要時把一個區間切開） */
+function groups(keep, maxOut) {
+  const G = []; let cur = [], len = 0;
+  for (let [a, b] of keep) {
+    while (b - a > 0.001) {
+      const take = Math.min(b - a, maxOut - len);
+      cur.push([a, a + take]); len += take; a += take;
+      if (len >= maxOut - 0.001) { G.push(cur); cur = []; len = 0; }
+    }
+  }
+  if (cur.length) G.push(cur);
+  return G;
+}
 $('resDl').addEventListener('click', () => { if (resFile) download(resFile.blob, resFile.name); });
 function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('無法載入 ' + src)); document.head.append(s); }); }
 let ffSt = 'expSt', mounted = null;
@@ -795,9 +817,10 @@ $('exp').addEventListener('click', async () => {
   if (!S.file || !S.keep.length) return;
   const btn = $('exp'); btn.disabled = true; setBar('expBar', 0);
   const ext = (S.file.name.match(/\.[a-z0-9]+$/i) || ['.mp4'])[0].toLowerCase(), inN = 'in' + ext;
-  const kd = S.keep.reduce((x, [a, b]) => x + b - a, 0);
+  const kd = S.keep.reduce((x, [a, b]) => x + b - a, 0), files = [];
+  let f = null;
   try {
-    const f = await getFF();
+    f = await getFF();
     setStatus('expSt', '準備影片中…');
     let inP;
     try { inP = await mountInput(f); }
@@ -808,36 +831,59 @@ $('exp').addEventListener('click', async () => {
     const W = Math.round(sW * k / 2) * 2, H = Math.round(sH * k / 2) * 2;
     const sc = W && H && (W !== sW || H !== sH) ? `,scale=${W}:${H}` : '';
     const burn = !!(SET.burn && cl.length && W && H), emb = !!(SET.emb && cl.length);
-    const args = ['-i', inP], files = [inN, 'fc.txt', 'out.mp4'];
+    files.push(inN, 'fc.txt', 'subs.txt', 'parts.txt', 'out.mp4');
+    if (SET.burn && !burn) setStatus('expSt', cl.length ? '這個檔案沒有畫面，無法燒字幕，只匯出聲音剪輯。' : '還沒有逐字稿，這次匯出不含字幕。');
     if (burn) {
       await f.writeFile('blank.png', await renderCaption('', W, H)); files.push('blank.png');
-      const L = ['ffconcat version 1.0']; let t = 0;
-      const add = (n, d) => L.push(`file '${n}'`, `duration ${Math.max(0.04, d).toFixed(3)}`);
       for (let i = 0; i < cl.length; i++) {
         setStatus('expSt', `產生字幕圖片：${i + 1} / ${cl.length}`); setBar('expBar', (i + 1) / cl.length);
         const n = `c${i}.png`; await f.writeFile(n, await renderCaption(cl[i].text, W, H)); files.push(n);
-        if (cl[i].a - t > 0.02) add('blank.png', cl[i].a - t);
-        add(n, cl[i].b - cl[i].a); t = cl[i].b;
       }
-      add('blank.png', Math.max(0.1, kd - t)); L.push(`file 'blank.png'`);
-      await f.writeFile('subs.txt', enc(L.join('\n'))); files.push('subs.txt');
-      args.push('-f', 'concat', '-safe', '0', '-i', 'subs.txt');
     }
-    const sel = S.keep.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join('+');
-    const vchain = burn ? `[0:v]fps=30,select='${sel}',setpts=N/30/TB${sc}[v0];[v0][1:v]overlay=0:0:format=auto[v]` : `[0:v]fps=30,select='${sel}',setpts=N/30/TB${sc}[v]`;
-    await f.writeFile('fc.txt', enc(`${vchain};[0:a]aselect='${sel}',asetpts=N/SR/TB[a]`));
-    if (emb) { await f.writeFile('s.srt', enc(buildSrt(true))); files.push('s.srt'); args.push('-i', 's.srt'); }
-    args.push('-filter_complex_script', 'fc.txt', '-map', '[v]', '-map', '[a]');
-    if (emb) args.push('-map', (burn ? 2 : 1) + ':s', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=chi');
-    if (SET.burn && !burn) setStatus('expSt', cl.length ? '這個檔案沒有畫面，無法燒字幕，只匯出聲音剪輯。' : '還沒有逐字稿，這次匯出不含字幕。');
-    args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 'out.mp4');
-    const timer = setInterval(() => {
-      const m = /time=(\d+):(\d+):([\d.]+)/.exec(lastLog);
-      if (m) { const t = +m[1] * 3600 + +m[2] * 60 + +m[3]; setBar('expBar', t / kd); setStatus('expSt', `剪輯編碼中：${fmt(t)} / ${fmt(kd)}`); }
-    }, 500);
-    let code;
-    try { code = await f.exec(args); } finally { clearInterval(timer); }
-    if (code !== 0) throw new Error('影片處理失敗（' + lastLog + '）');
+    /* 分段處理：每段最多約 2 分鐘，記憶體用量不隨影片長度增加 */
+    const G = groups(S.keep, 120), parts = []; let done = 0;
+    for (let gi = 0; gi < G.length; gi++) {
+      const g = G[gi], A = g[0][0], B = g[g.length - 1][1], glen = g.reduce((x, [a, b]) => x + b - a, 0);
+      const sel = g.map(([a, b]) => `gte(t,${(a - A).toFixed(3)})*lt(t,${(b - A).toFixed(3)})`).join('+');
+      const args = ['-ss', A.toFixed(3), '-t', (B - A + 0.05).toFixed(3), '-i', inP];
+      if (burn) {
+        const L = ['ffconcat version 1.0']; let t = 0;
+        const add = (n, d) => L.push(`file '${n}'`, `duration ${Math.max(0.04, d).toFixed(3)}`);
+        for (let i = 0; i < cl.length; i++) {
+          const a = Math.max(cl[i].a, done) - done, b = Math.min(cl[i].b, done + glen) - done;
+          if (b - a < 0.04) continue;
+          if (a - t > 0.02) add('blank.png', a - t);
+          add(`c${i}.png`, b - Math.max(a, t)); t = b;
+        }
+        add('blank.png', Math.max(0.1, glen - t)); L.push(`file 'blank.png'`);
+        await f.writeFile('subs.txt', enc(L.join('\n')));
+        args.push('-f', 'concat', '-safe', '0', '-i', 'subs.txt');
+      }
+      const vchain = burn ? `[0:v]fps=30,select='${sel}',setpts=N/30/TB${sc}[v0];[v0][1:v]overlay=0:0:format=auto[v]` : `[0:v]fps=30,select='${sel}',setpts=N/30/TB${sc}[v]`;
+      await f.writeFile('fc.txt', enc(`${vchain};[0:a]aselect='${sel}',asetpts=N/SR/TB[a]`));
+      const pn = `p${gi}.mp4`; parts.push(pn); files.push(pn);
+      args.push('-filter_complex_script', 'fc.txt', '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-t', glen.toFixed(3), pn);
+      lastLog = '';
+      const timer = setInterval(() => {
+        const m = /time=(\d+):(\d+):([\d.]+)/.exec(lastLog);
+        const tt = done + (m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0);
+        setBar('expBar', tt / kd); setStatus('expSt', `剪輯編碼中（第 ${gi + 1} / ${G.length} 段）：${fmt(tt)} / ${fmt(kd)}`);
+      }, 500);
+      let code;
+      try { code = await f.exec(args); } finally { clearInterval(timer); }
+      if (code !== 0) throw new Error(`第 ${gi + 1} 段處理失敗（${lastLog}）`);
+      done += glen;
+    }
+    setStatus('expSt', '合併各段影片中…');
+    await f.writeFile('parts.txt', enc(parts.map(n => `file '${n}'`).join('\n')));
+    const cargs = ['-f', 'concat', '-safe', '0', '-i', 'parts.txt'];
+    if (emb) { await f.writeFile('s.srt', enc(buildSrt(true))); files.push('s.srt'); cargs.push('-i', 's.srt'); }
+    cargs.push('-map', '0:v', '-map', '0:a');
+    if (emb) cargs.push('-map', '1:s', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=chi');
+    cargs.push('-c:v', 'copy', '-c:a', 'copy', '-movflags', '+faststart', 'out.mp4');
+    const code2 = await f.exec(cargs);
+    if (code2 !== 0) throw new Error('合併失敗（' + lastLog + '）');
+    for (const n of parts) { try { await f.deleteFile(n); } catch (e) {} }
     const data = await f.readFile('out.mp4');
     const blob = new Blob([data.buffer], { type: 'video/mp4' });
     if (resUrl) URL.revokeObjectURL(resUrl);
@@ -847,18 +893,21 @@ $('exp').addEventListener('click', async () => {
     $('resInfo').textContent = `${mb(data.length)}，長度 ${fmt(kd)}${burn ? '，已燒入字幕' : ''}`;
     setBar('expBar', 1); setStatus('expSt', '完成！請在下方預覽，確認沒問題再按「下載這支影片」。');
     $('resBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    for (const n of files) { try { await f.deleteFile(n); } catch (e) {} }
   } catch (e) {
     const msg = (e && e.message) || String(e);
     console.error('匯出失敗', e, lastLog);
-    setStatus('expSt', '匯出失敗：' + msg + '（影片太大時可能記憶體不足，可先縮短或壓縮影片再試）', true);
+    if (/NotFound|NotReadable/.test((e && e.name) || '') || /can ?not be found|could not be read/i.test(msg)) {
+      mounted = null;
+      setStatus('expSt', '瀏覽器已經讀不到這支影片了（手機或平板在切換 App、螢幕關閉或閒置後，常會釋放選取的檔案）。請按上方「重新選擇影片」選同一支影片，逐字稿和編輯都會保留，再匯出一次。', true);
+    } else setStatus('expSt', '匯出失敗：' + msg + '（若是記憶體不足，可把匯出解析度改成「最高 720p」再試）', true);
   }
+  if (f) for (const n of files) { try { await f.deleteFile(n); } catch (e) {} }
   btn.disabled = false;
 });
 
 /* ---------- 選檔與拖放 ---------- */
 const drop = $('drop');
-$('file').addEventListener('change', e => openFile(e.target.files[0]));
+for (const id of ['file', 'file2']) $(id).addEventListener('change', e => { const x = e.target.files[0]; e.target.value = ''; openFile(x); });
 ['dragover', 'dragenter'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('over')));
 drop.addEventListener('drop', e => { e.preventDefault(); openFile(e.dataTransfer.files[0]); });
