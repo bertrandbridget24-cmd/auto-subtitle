@@ -85,9 +85,12 @@ select{min-height:44px;padding:0 10px;border-radius:10px;border:2px solid var(--
 
 <style>
 main{max-width:1240px;margin:0 auto;padding:0 20px 40px}
-.drop{display:grid;place-items:center;text-align:center;min-height:46vh;border:3px dashed var(--sea);color:var(--ink);border-radius:18px;padding:30px;cursor:pointer;background:var(--card)}
+.drop{display:flex;align-items:center;gap:18px;border:3px dashed var(--sea);color:var(--ink);border-radius:16px;padding:16px 22px;cursor:pointer;background:var(--card)}
+.drop svg{flex:none;width:60px;height:60px}
+.drop>div{display:flex;align-items:center;gap:18px}
+.drop[hidden]{display:none}
 .drop.over{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--card))}
-.drop b{font-family:"Space Grotesk","Noto Sans TC";font-size:28px;display:block;margin-bottom:8px}
+.drop b{font-family:"Space Grotesk","Noto Sans TC";font-size:20px;display:block;margin-bottom:2px}
 .drop input{position:absolute;opacity:0;pointer-events:none}
 </style>
 <main>
@@ -105,8 +108,20 @@ main{max-width:1240px;margin:0 auto;padding:0 20px 40px}
 @media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
 .col{display:grid;gap:18px;align-content:start}
 video{width:100%;max-height:52vh;background:#000;border-radius:12px;display:block}
-.vw{position:relative}
-.cap{position:absolute;left:0;top:0;pointer-events:none}
+.stage{position:relative;display:grid;place-items:center;background:#02111f;border-radius:12px;overflow:hidden;min-height:220px;cursor:pointer}
+#pvc{display:block}
+#vid{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+.ctl{margin-top:10px;flex-wrap:nowrap}
+.ctl input[type=range]{flex:1 1 auto}
+.ctl button{flex:none;min-width:84px}
+.tm2{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
+.cuts{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cuts li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--bg);border-radius:8px;padding:4px 4px 4px 12px;font-variant-numeric:tabular-nums;font-size:14px}
+.cuts li button{min-height:36px;padding:0 12px;font-size:13px;border-width:1px;margin-inline-start:auto}
+button.sp{min-height:36px;padding:0 12px;font-size:14px;border-width:1px}
+button.sp.on{background:var(--sea);color:light-dark(#fff,#03172a)}
+.tgt.bad{border-color:var(--acc)}
+.tgt{min-height:44px;width:10em;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 10px;font-size:16px}
 .pick{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid var(--sea);color:var(--sea);font-weight:500;cursor:pointer}
 .pick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
 .pick:focus-within{outline:3px solid var(--acc);outline-offset:2px}
@@ -127,11 +142,19 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 .status{margin-top:10px;font-size:14px;min-height:1.6em}
 .status.err{color:var(--acc);font-weight:700}
 </style>
-<div id="work" class="work" hidden>
-  <div class="col">
+<div id="work" hidden>
     <section class="card">
-      <div class="vw"><video id="vid" controls playsinline></video><canvas id="cap" class="cap" aria-hidden="true"></canvas><div id="capHit" hidden title="上下拖曳移動字幕；滑鼠滾輪調整字級"></div></div>
-      <canvas id="wave" aria-label="音訊波形，粉紅色區域會被剪掉，點擊可跳到該時間"></canvas>
+      <div id="stage" class="stage" title="點畫面可播放／暫停">
+        <canvas id="pvc" aria-label="輸出畫面預覽（已套用裁切、旋轉、調色與字幕）"></canvas>
+        <div id="capHit" hidden title="上下拖曳移動字幕；滑鼠滾輪調整字級"></div>
+        <video id="vid" playsinline preload="auto"></video>
+      </div>
+      <div class="row ctl">
+        <button id="play" class="pri">播放</button>
+        <span id="tm" class="tm2">0:00 / 0:00</span>
+        <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="播放位置">
+      </div>
+      <canvas id="wave" aria-label="音訊波形，橘色區域會被剪掉，點擊可跳到該時間"></canvas>
       <div class="row" style="margin-top:10px">
         <label class="row" style="gap:8px"><input id="pv" type="checkbox"> 預覽剪輯後效果（播放時自動跳過要剪掉的部分）</label>
       </div>
@@ -143,6 +166,34 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
       </div>
       <p class="mut" style="margin:8px 0 0">波形上橘色的區域會被剪掉；點波形可以跳到該時間。</p>
       <div class="row" style="margin-top:10px"><label class="pick">重新選擇影片<input id="file2" type="file" accept="video/*,audio/*"></label><span class="mut">選同一支影片會保留逐字稿；選不同影片則重新開始。</span></div>
+    </section>
+
+<div class="work" style="margin-top:18px">
+  <div class="col">
+    <section class="card">
+      <h2>剪輯工具</h2>
+      <div class="set">
+        <div class="row"><button id="mIn">設入點（I）</button><button id="mOut">設出點（O）</button><span id="mio" class="mut">尚未設定入點、出點</span></div>
+        <div class="row"><button id="cutSel" class="pri" disabled>剪掉入點到出點</button><button id="keepSel" disabled>只保留入點到出點</button></div>
+        <div class="row"><button id="cutHead">剪掉開頭到目前位置</button><button id="cutTail">剪掉目前位置到結尾</button></div>
+        <ul id="cutList" class="cuts"></ul>
+        <label>播放速度 <input id="spd" type="range" min="0.25" max="8" step="0.05"><span class="out" id="spdO"></span></label>
+        <div class="row"><span class="mut">快速選擇</span><button class="sp" data-spd="0.5">0.5x</button><button class="sp" data-spd="1">1x</button><button class="sp" data-spd="1.5">1.5x</button><button class="sp" data-spd="2">2x</button><button class="sp" data-spd="3">3x</button><button class="sp" data-spd="4">4x</button></div>
+        <div class="row"><label class="row" style="gap:8px">目標長度 <input id="tgt" class="tgt" type="text" inputmode="decimal" placeholder="例如 20 或 0:20"></label><button id="tgtGo" class="pri">依長度調速</button></div>
+        <p id="tgtInfo" class="mut" style="margin:0"></p>
+        <label>音量 <input id="vol" type="range" min="0" max="200" step="5"><span class="out" id="volO"></span></label>
+        <label>開頭淡入 <input id="fin" type="range" min="0" max="3" step="0.5"><span class="out" id="finO"></span></label>
+        <label>結尾淡出 <input id="fout" type="range" min="0" max="3" step="0.5"><span class="out" id="foutO"></span></label>
+        <div class="row">
+          <button id="rotL">向左轉</button><button id="rotR">向右轉</button><button id="flip">水平翻轉</button>
+          <select id="crop" aria-label="畫面比例"><option value="0">原始比例</option><option value="1.7778">16:9 橫式</option><option value="0.5625">9:16 直式（短影音）</option><option value="1">1:1 方形</option><option value="1.3333">4:3</option><option value="0.8">4:5（IG 貼文）</option></select>
+        </div>
+        <label>亮度 <input id="bri" type="range" min="-50" max="50" step="5"><span class="out" id="briO"></span></label>
+        <label>對比 <input id="con" type="range" min="-50" max="50" step="5"><span class="out" id="conO"></span></label>
+        <label>飽和度 <input id="sat" type="range" min="-100" max="100" step="10"><span class="out" id="satO"></span></label>
+        <div class="row"><button id="edReset">速度、音量、畫面全部重設</button></div>
+        <p class="mut" style="margin:0">手動剪掉的片段在波形上顯示為深橘色。裁切比例以畫面中央為準。快捷鍵（在文字框外使用）：空白鍵播放／暫停、I 設入點、O 設出點、← → 前後 5 秒。</p>
+      </div>
     </section>
 
     <section class="card">
@@ -242,6 +293,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
   </div>
 </div>
 
+</div>
 <style>
 details{margin-top:22px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 details ul{margin:0;padding-inline-start:1.2em;max-width:80ch}
@@ -315,7 +367,8 @@ self.onmessage = async (e) => {
 {
 const $ = id => document.getElementById(id);
 const SR = 16000, FR = 0.01;
-const S = { file: null, url: null, audio: null, dur: 0, db: null, peaks: null, segs: [], removed: [], keep: [] };
+const ED0 = { spd: 1, vol: 100, fin: 0, fout: 0, rot: 0, flip: false, crop: 0, bri: 0, con: 0, sat: 0 };
+const S = { ed: Object.assign({}, ED0), cuts: [], mIn: null, mOut: null, file: null, url: null, audio: null, dur: 0, db: null, peaks: null, segs: [], removed: [], keep: [] };
 const DEF = { sil: true, th: -38, min: 0.6, pad: 0.12, fill: true, model: 'onnx-community/whisper-base', dev: 'auto', emb: false, burn: true, res: '1080', cq: 'std', fmt: 'mp4', fs: 6, pos: 6, maxc: 16, cs: 'stroke', fc: '#ffffff', punc: true };
 let SET = DEF;
 let stored = {};
@@ -365,7 +418,8 @@ async function openFile(f) {
   $('vid').src = S.url;
   $('drop').hidden = true; $('work').hidden = false;
   if (same) { setStatus('expSt', '已重新連結同一支影片，逐字稿和編輯都保留，可以再匯出一次。'); return; }
-  S.segs = []; UND.length = RED.length = 0; updUndo(); renderList(); $('asr').disabled = true;
+  S.segs = []; S.cuts = []; S.mIn = S.mOut = null; S.ed = Object.assign({}, ED0); bindEd(); updMarks(); renderCuts();
+  UND.length = RED.length = 0; updUndo(); renderList(); $('asr').disabled = true;
   setStatus('asrSt', `正在讀取音訊（${mb(f.size)}）…`);
   let mono = null;
   if (f.size < 600 * 1048576) {
@@ -411,6 +465,7 @@ function recompute() {
   if (!S.db) return;
   let rm = SET.sil ? silences() : [];
   for (const s of S.segs) if (!s.keep) rm.push([s.s, s.e]);
+  for (const c of S.cuts) rm.push([c[0], c[1]]);
   rm = rm.map(([a, b]) => [Math.max(0, a), Math.min(S.dur, b)]).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
   const mg = [];
   for (const r of rm) { const l = mg[mg.length - 1]; if (l && r[0] <= l[1] + 0.05) l[1] = Math.max(l[1], r[1]); else mg.push([r[0], r[1]]); }
@@ -419,8 +474,9 @@ function recompute() {
   if (S.dur - t > 0.05) keep.push([t, S.dur]);
   S.removed = mg; S.keep = keep;
   const kd = keep.reduce((x, [a, b]) => x + b - a, 0);
-  $('stO').textContent = fmt(S.dur); $('stC').textContent = fmt(kd);
+  $('stO').textContent = fmt(S.dur); $('stC').textContent = fmt(kd / S.ed.spd);
   $('stP').textContent = S.dur ? Math.round((1 - kd / S.dur) * 100) + '%' : '–';
+  updTgt();
   $('stN').textContent = mg.length;
   $('exp').disabled = !keep.length;
   drawWave();
@@ -442,13 +498,19 @@ function drawWave() {
   g.clearRect(0, 0, w, h);
   g.fillStyle = 'rgba(255,127,80,.32)';
   for (const [a, b] of S.removed) g.fillRect(a / S.dur * w, 0, Math.max(1, (b - a) / S.dur * w), h);
+  g.fillStyle = 'rgba(232,93,4,.45)';
+  for (const [a, b] of S.cuts) g.fillRect(a / S.dur * w, 0, Math.max(1, (b - a) / S.dur * w), h);
   g.fillStyle = ink;
   for (let i = 0; i < w; i++) { const v = Math.min(1, S.peaks[i] * 1.6) * (h / 2 - 2); g.fillRect(i, h / 2 - v, 1, Math.max(1, v * 2)); }
   paint();
 }
 function paint() {
   const g = wave.getContext('2d'); g.clearRect(0, 0, wave.width, wave.height); g.drawImage(bg, 0, 0);
-  if (S.dur) { const x = $('vid').currentTime / S.dur * wave.width; g.fillStyle = '#ff7f50'; g.fillRect(x - 1, 0, 3, wave.height); }
+  if (S.dur) {
+    g.fillStyle = '#2a9d8f';
+    for (const m of [S.mIn, S.mOut]) if (m != null) g.fillRect(m / S.dur * wave.width - 1, 0, 3, wave.height);
+    const x = $('vid').currentTime / S.dur * wave.width; g.fillStyle = '#ff7f50'; g.fillRect(x - 1, 0, 3, wave.height);
+  }
 }
 wave.addEventListener('click', e => { if (!S.dur) return; const r = wave.getBoundingClientRect(); $('vid').currentTime = (e.clientX - r.left) / r.width * S.dur; });
 const ro = new ResizeObserver(() => drawWave()); ro.observe(wave);
@@ -462,7 +524,9 @@ function tick() {
   const i = S.segs.findIndex(s => t >= s.s && t < s.e);
   if (i !== nowIdx) { const items = $('list').children; if (items[nowIdx]) items[nowIdx].classList.remove('now'); if (items[i]) items[i].classList.add('now'); nowIdx = i; }
   const cs = S.segs[i];
-  drawOverlay(cs && cs.keep ? clean(cs.text) : '');
+  drawPreview(cs && cs.keep ? clean(cs.text) : '');
+  if (S.dur && !seeking) { $('seek').value = Math.round(t / S.dur * 1000); }
+  $('tm').textContent = `${fmt(t)} / ${fmt(S.dur || 0)}`;
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
@@ -496,34 +560,155 @@ function drawCaption(g, text, W, H) {
   return { top: bottom - lines.length * lh, bottom, w: mw };
 }
 let capKey = '';
-try { document.fonts.addEventListener('loadingdone', () => { capKey = ''; }); } catch (e) {}
-function drawOverlay(text) {
-  const v = $('vid'), c = $('cap');
-  if (!v.videoWidth) return;
-  const ew = v.clientWidth, eh = v.clientHeight, ar = v.videoWidth / v.videoHeight;
-  let w = ew, h = ew / ar; if (h > eh) { h = eh; w = eh * ar; }
-  const key = [text, w, h, SET.fs, SET.pos, SET.maxc, SET.cs, SET.fc].join('|');
-  if (key === capKey) return; capKey = key;
-  const dpr = window.devicePixelRatio || 1;
-  Object.assign(c.style, { left: (ew - w) / 2 + 'px', top: (eh - h) / 2 + 'px', width: w + 'px', height: h + 'px' });
-  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+/* 輸出畫面的幾何：裁切（以中央為準）→ 翻轉 → 旋轉 → 縮放 */
+function geom(sW, sH, maxShort) {
+  const rot = ((S.ed.rot % 360) + 360) % 360, sw90 = rot === 90 || rot === 270, R = +S.ed.crop;
+  let cw = sW, ch = sH;
+  if (R) { const r = sw90 ? 1 / R : R; if (sW / sH > r) cw = Math.round(sH * r); else ch = Math.round(sW / r); }
+  cw -= cw % 2; ch -= ch % 2;
+  const cx = Math.round((sW - cw) / 2), cy = Math.round((sH - ch) / 2), oW = sw90 ? ch : cw, oH = sw90 ? cw : ch;
+  const k = Math.min(1, maxShort / Math.min(oW, oH));
+  return { rot, sw90, cw, ch, cx, cy, oW, oH, W: Math.round(oW * k / 2) * 2, H: Math.round(oH * k / 2) * 2 };
+}
+const pvc = $('pvc');
+function drawPreview(text) {
+  const v = $('vid'); if (!v.videoWidth) return;
+  const Gm = geom(v.videoWidth, v.videoHeight, Infinity), st = $('stage');
+  const maxW = st.clientWidth, maxH = Math.max(220, Math.min(innerHeight * 0.68, 760));
+  const ar = Gm.oW / Gm.oH; let w = maxW, h = w / ar; if (h > maxH) { h = maxH; w = h * ar; }
+  const dpr = Math.min(2, window.devicePixelRatio || 1), pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (pvc.width !== pw || pvc.height !== ph) { pvc.width = pw; pvc.height = ph; pvc.style.width = w + 'px'; pvc.style.height = h + 'px'; }
+  const g = pvc.getContext('2d');
+  g.save(); g.clearRect(0, 0, pw, ph);
+  const fl = []; if (S.ed.bri) fl.push(`brightness(${1 + S.ed.bri / 100})`); if (S.ed.con) fl.push(`contrast(${1 + S.ed.con / 100})`); if (S.ed.sat) fl.push(`saturate(${1 + S.ed.sat / 100})`);
+  try { g.filter = fl.join(' ') || 'none'; } catch (e) {}
+  g.translate(pw / 2, ph / 2); g.rotate(Gm.rot * Math.PI / 180); if (S.ed.flip) g.scale(-1, 1);
+  const dw = Gm.sw90 ? ph : pw, dh = Gm.sw90 ? pw : ph;
+  try { g.drawImage(v, Gm.cx, Gm.cy, Gm.cw, Gm.ch, -dw / 2, -dh / 2, dw, dh); } catch (e) {}
+  g.restore();
   const hit = $('capHit');
   if (text) {
     try { document.fonts.load(`700 20px "Noto Sans TC"`, text); } catch (e) {}
-    const r = drawCaption(g, text, c.width, c.height), k = 1 / dpr, pw = Math.max(r.w * k + 20, 80);
-    Object.assign(hit.style, { left: (ew - pw) / 2 + 'px', top: (eh - h) / 2 + r.top * k - 4 + 'px', width: pw + 'px', height: (r.bottom - r.top) * k + 8 + 'px' });
+    const r = drawCaption(g, text, pw, ph), k = 1 / dpr, bw = Math.max(r.w * k + 20, 80);
+    Object.assign(hit.style, { left: pvc.offsetLeft + (w - bw) / 2 + 'px', top: pvc.offsetTop + r.top * k - 4 + 'px', width: bw + 'px', height: (r.bottom - r.top) * k + 8 + 'px' });
     hit.hidden = false;
   } else hit.hidden = true;
 }
+
+/* ---------- 播放控制 ---------- */
+let seeking = false, actx = null, gain = null;
+function ensureAudio() {
+  if (actx) return;
+  try { actx = new (window.AudioContext || window.webkitAudioContext)(); const src = actx.createMediaElementSource($('vid')); gain = actx.createGain(); src.connect(gain).connect(actx.destination); }
+  catch (e) { actx = -1; gain = null; }
+  applyAV();
+}
+function applyAV() {
+  const v = $('vid'), vol = S.ed.vol / 100;
+  if (gain) gain.gain.value = vol; else v.volume = Math.min(1, vol);
+  v.playbackRate = S.ed.spd;
+  if (actx && actx.state === 'suspended') actx.resume();
+}
+function togglePlay() { const v = $('vid'); if (!v.src) return; ensureAudio(); if (v.paused) v.play().catch(() => {}); else v.pause(); }
+$('play').addEventListener('click', togglePlay);
+$('stage').addEventListener('click', e => { if (e.target !== $('capHit')) togglePlay(); });
+$('vid').addEventListener('play', () => { $('play').textContent = '暫停'; });
+$('vid').addEventListener('pause', () => { $('play').textContent = '播放'; });
+$('vid').addEventListener('loadedmetadata', () => applyAV());
+$('seek').addEventListener('input', () => { seeking = true; if (S.dur) $('vid').currentTime = $('seek').value / 1000 * S.dur; });
+$('seek').addEventListener('change', () => { seeking = false; });
+document.addEventListener('keydown', e => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey || $('work').hidden) return;
+  const v = $('vid'), k = e.key.toLowerCase();
+  if (k === ' ') { if (e.target.tagName === 'BUTTON') return; e.preventDefault(); togglePlay(); }
+  else if (k === 'i') setMark('mIn');
+  else if (k === 'o') setMark('mOut');
+  else if (k === 'arrowleft') { e.preventDefault(); v.currentTime = Math.max(0, v.currentTime - 5); }
+  else if (k === 'arrowright') { e.preventDefault(); v.currentTime = Math.min(S.dur, v.currentTime + 5); }
+});
+
+/* ---------- 手動剪輯：入點／出點 ---------- */
+function setMark(k) { S[k] = $('vid').currentTime; updMarks(); paint(); }
+function updMarks() {
+  const a = S.mIn, b = S.mOut, ok = a != null && b != null && b - a > 0.05;
+  $('mio').textContent = `入點 ${a == null ? '–' : fmtT(a)}　出點 ${b == null ? '–' : fmtT(b)}${a != null && b != null && !ok ? '（出點要在入點之後）' : ''}`;
+  $('cutSel').disabled = $('keepSel').disabled = !ok;
+}
+function addCuts(list) {
+  list = list.filter(([a, b]) => b - a > 0.05); if (!list.length) return;
+  pushUndo(); S.cuts.push(...list.map(([a, b]) => [Math.max(0, a), Math.min(S.dur, b)])); S.cuts.sort((x, y) => x[0] - y[0]);
+  S.mIn = S.mOut = null; updMarks(); renderCuts(); recompute();
+}
+function renderCuts() {
+  const ul = $('cutList'); ul.textContent = '';
+  S.cuts.forEach((c, i) => {
+    const li = document.createElement('li'), sp = document.createElement('span'), b = document.createElement('button');
+    sp.textContent = `已剪掉 ${fmtT(c[0])} – ${fmtT(c[1])}（${(c[1] - c[0]).toFixed(1)} 秒）`;
+    b.textContent = '還原這段'; b.addEventListener('click', () => { pushUndo(); S.cuts.splice(i, 1); renderCuts(); recompute(); });
+    li.append(sp, b); ul.append(li);
+  });
+}
+$('mIn').addEventListener('click', () => setMark('mIn'));
+$('mOut').addEventListener('click', () => setMark('mOut'));
+$('cutSel').addEventListener('click', () => addCuts([[S.mIn, S.mOut]]));
+$('keepSel').addEventListener('click', () => addCuts([[0, S.mIn], [S.mOut, S.dur]]));
+$('cutHead').addEventListener('click', () => addCuts([[0, $('vid').currentTime]]));
+$('cutTail').addEventListener('click', () => addCuts([[$('vid').currentTime, S.dur]]));
+
+/* ---------- 速度、音量、淡入淡出、旋轉、比例、調色 ---------- */
+const edOut = { spd: v => (+(+v).toFixed(2)) + 'x', vol: v => v + '%', fin: v => v ? v + ' 秒' : '關', fout: v => v ? v + ' 秒' : '關', bri: v => (v > 0 ? '+' : '') + v + '%', con: v => (v > 0 ? '+' : '') + v + '%', sat: v => (v > 0 ? '+' : '') + v + '%' };
+function bindEd() {
+  for (const k in edOut) { $(k).value = S.ed[k]; $(k + 'O').textContent = edOut[k](S.ed[k]); }
+  $('crop').value = String(S.ed.crop);
+}
+for (const k in edOut) $(k).addEventListener('input', () => { S.ed[k] = +$(k).value; $(k + 'O').textContent = edOut[k](S.ed[k]); if (k === 'spd' || k === 'vol') applyAV(); if (k === 'spd') recompute(); });
+$('crop').addEventListener('change', () => { S.ed.crop = +$('crop').value; });
+$('rotL').addEventListener('click', () => { S.ed.rot = (S.ed.rot + 270) % 360; });
+$('rotR').addEventListener('click', () => { S.ed.rot = (S.ed.rot + 90) % 360; });
+$('flip').addEventListener('click', () => { S.ed.flip = !S.ed.flip; });
+/* 調速：快速選擇、依目標長度自動算倍速 */
+const SPD_MIN = 0.25, SPD_MAX = 8;
+function keptLen() { return S.keep.reduce((x, [a, b]) => x + b - a, 0); }
+function setSpd(v) {
+  S.ed.spd = Math.round(Math.min(SPD_MAX, Math.max(SPD_MIN, v)) * 1000) / 1000;
+  $('spd').value = S.ed.spd; $('spdO').textContent = edOut.spd(S.ed.spd);
+  applyAV(); recompute();
+}
+function updTgt() {
+  const kd = keptLen(), el = $('tgtInfo'); if (!el) return;
+  for (const b of document.querySelectorAll('button.sp')) b.classList.toggle('on', Math.abs(+b.dataset.spd - S.ed.spd) < 0.001);
+  el.textContent = kd ? `剪輯後內容 ${fmtT(kd)}，以 ${edOut.spd(S.ed.spd)} 匯出後長度約 ${fmtT(kd / S.ed.spd)}。可調範圍 ${SPD_MIN}～${SPD_MAX} 倍。` : '';
+}
+/* ffmpeg 的 atempo 每一級限 0.5～2 倍，超出時串接多級 */
+function atempoChain(s) {
+  const f = [];
+  while (s > 2) { f.push(2); s /= 2; }
+  while (s < 0.5) { f.push(0.5); s /= 0.5; }
+  f.push(s);
+  return f.map(x => `atempo=${+x.toFixed(4)}`).join(',');
+}
+for (const b of document.querySelectorAll('button.sp')) b.addEventListener('click', () => setSpd(+b.dataset.spd));
+function applyTgt() {
+  const t = parseT($('tgt').value), kd = keptLen();
+  $('tgt').classList.toggle('bad', isNaN(t) || t <= 0);
+  if (isNaN(t) || t <= 0 || !kd) { $('tgtInfo').textContent = '請輸入秒數（例如 20）或「分:秒」（例如 0:20）。'; return; }
+  const want = kd / t;
+  setSpd(want);
+  if (want > SPD_MAX || want < SPD_MIN) $('tgtInfo').textContent += `　※ 要變成 ${fmtT(t)} 需要 ${+want.toFixed(2)} 倍，超出可調範圍，已調到 ${edOut.spd(S.ed.spd)}。可以先剪掉部分片段再調速。`;
+}
+$('tgtGo').addEventListener('click', applyTgt);
+$('tgt').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyTgt(); } });
+$('edReset').addEventListener('click', () => { S.ed = Object.assign({}, ED0); bindEd(); applyAV(); recompute(); });
+bindEd();
 
 /* 在影片上直接拖曳字幕位置、滾輪調字級 */
 {
   const hit = $('capHit'); let st = null;
   const setOut = (k, v) => { SET[k] = v; $(k).value = v; $(k + 'O').textContent = outs[k](v); };
-  hit.addEventListener('pointerdown', e => { e.preventDefault(); hit.setPointerCapture(e.pointerId); st = { y: e.clientY, pos: SET.pos, h: parseFloat($('cap').style.height) || 1 }; hit.classList.add('drag'); });
+  hit.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); hit.setPointerCapture(e.pointerId); st = { y: e.clientY, pos: SET.pos, h: parseFloat(pvc.style.height) || 1 }; hit.classList.add('drag'); });
   hit.addEventListener('pointermove', e => { if (!st) return; const p = Math.round(Math.max(2, Math.min(45, st.pos - (e.clientY - st.y) / st.h * 100))); if (p !== SET.pos) setOut('pos', p); });
   const end = () => { if (st) { st = null; hit.classList.remove('drag'); save(); } };
+  hit.addEventListener('click', e => e.stopPropagation());
   hit.addEventListener('pointerup', end); hit.addEventListener('pointercancel', end);
   hit.addEventListener('wheel', e => { e.preventDefault(); setOut('fs', Math.max(3, Math.min(12, SET.fs + (e.deltaY < 0 ? 0.5 : -0.5)))); save(); }, { passive: false });
 }
@@ -612,11 +797,12 @@ $('all').addEventListener('click', () => { pushUndo(); for (const s of S.segs) {
 
 /* ---------- 復原／重做 ---------- */
 const UND = [], RED = [];
-const snap = () => JSON.stringify(S.segs);
+const snap = () => JSON.stringify({ s: S.segs, c: S.cuts });
+function restore(x) { const o = JSON.parse(x); S.segs = o.s; S.cuts = o.c || []; renderCuts(); renderList(); }
 function updUndo() { $('undo').disabled = !UND.length; $('redo').disabled = !RED.length; }
 function pushUndo() { UND.push(snap()); if (UND.length > 100) UND.shift(); RED.length = 0; updUndo(); }
-function undo() { if (!UND.length) return; RED.push(snap()); S.segs = JSON.parse(UND.pop()); renderList(); updUndo(); }
-function redo() { if (!RED.length) return; UND.push(snap()); S.segs = JSON.parse(RED.pop()); renderList(); updUndo(); }
+function undo() { if (!UND.length) return; RED.push(snap()); restore(UND.pop()); updUndo(); }
+function redo() { if (!RED.length) return; UND.push(snap()); restore(RED.pop()); updUndo(); }
 $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);
 document.addEventListener('keydown', e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || !(e.ctrlKey || e.metaKey)) return;
@@ -735,7 +921,7 @@ function cues(cut) {
   for (const s of S.segs) {
     if (!s.keep || !s.text.trim()) continue;
     let a = s.s, b = s.e;
-    if (cut) { a = mapTime(a); b = mapTime(b); if (b - a < 0.2) continue; }
+    if (cut) { a = mapTime(a) / S.ed.spd; b = mapTime(b) / S.ed.spd; if (b - a < 0.2) continue; }
     const p = out[out.length - 1]; if (p && a < p.b) a = p.b;
     const text = clean(s.text);
     if (b - a > 0.04 && text) out.push({ a, b, text });
@@ -827,7 +1013,7 @@ $('exp').addEventListener('click', async () => {
   if (!S.file || !S.keep.length) return;
   const btn = $('exp'); btn.disabled = true; setBar('expBar', 0);
   const ext = (S.file.name.match(/\.[a-z0-9]+$/i) || ['.mp4'])[0].toLowerCase(), inN = 'in' + ext;
-  const kd = S.keep.reduce((x, [a, b]) => x + b - a, 0), files = [];
+  const kd = S.keep.reduce((x, [a, b]) => x + b - a, 0), files = [], E = Object.assign({}, S.ed), kdo = kd / E.spd;
   let f = null;
   try {
     f = await getFF();
@@ -837,9 +1023,18 @@ $('exp').addEventListener('click', async () => {
     catch (e) { inP = inN; await f.writeFile(inN, new Uint8Array(await S.file.arrayBuffer())); }
     const enc = s => new TextEncoder().encode(s);
     const cl = cues(true), sW = $('vid').videoWidth, sH = $('vid').videoHeight;
-    const lim = SET.res === 'orig' ? Infinity : +SET.res, k = sW && sH ? Math.min(1, lim / Math.min(sW, sH)) : 1;
-    const W = Math.round(sW * k / 2) * 2, H = Math.round(sH * k / 2) * 2;
-    const sc = W && H && (W !== sW || H !== sH) ? `,scale=${W}:${H}` : '';
+    const lim = SET.res === 'orig' ? Infinity : +SET.res, Gm = sW && sH ? geom(sW, sH, lim) : null;
+    const W = Gm ? Gm.W : 0, H = Gm ? Gm.H : 0;
+    /* 畫面效果（每段相同）：裁切 → 翻轉 → 旋轉 → 調色 → 縮放 */
+    const vfx = [];
+    if (Gm) {
+      if (Gm.cw !== sW || Gm.ch !== sH) vfx.push(`crop=${Gm.cw}:${Gm.ch}:${Gm.cx}:${Gm.cy}`);
+      if (E.flip) vfx.push('hflip');
+      if (Gm.rot === 90) vfx.push('transpose=1'); else if (Gm.rot === 270) vfx.push('transpose=2'); else if (Gm.rot === 180) vfx.push('hflip,vflip');
+      if (E.bri) { const b = (1 + E.bri / 100).toFixed(3); vfx.push(`colorchannelmixer=rr=${b}:gg=${b}:bb=${b}`); }
+      if (E.con || E.sat) vfx.push(`eq=contrast=${(1 + E.con / 100).toFixed(3)}:saturation=${(1 + E.sat / 100).toFixed(3)}`);
+      if (W !== Gm.oW || H !== Gm.oH) vfx.push(`scale=${W}:${H}`);
+    }
     const burn = !!(SET.burn && cl.length && W && H), emb = !!(SET.emb && cl.length);
     const Q = CQ[SET.cq] || CQ.std, ext2 = SET.fmt === 'mov' ? 'mov' : 'mp4', outN = 'out.' + ext2;
     files.push(inN, 'fc.txt', 'subs.txt', 'parts.txt', outN);
@@ -855,30 +1050,38 @@ $('exp').addEventListener('click', async () => {
     const G = groups(S.keep, 120), parts = []; let done = 0;
     for (let gi = 0; gi < G.length; gi++) {
       const g = G[gi], A = g[0][0], B = g[g.length - 1][1], glen = g.reduce((x, [a, b]) => x + b - a, 0);
+      const od = done / E.spd, ol = glen / E.spd, last = gi === G.length - 1;
       const sel = g.map(([a, b]) => `gte(t,${(a - A).toFixed(3)})*lt(t,${(b - A).toFixed(3)})`).join('+');
       const args = ['-ss', A.toFixed(3), '-t', (B - A + 0.05).toFixed(3), '-i', inP];
       if (burn) {
         const L = ['ffconcat version 1.0']; let t = 0;
         const add = (n, d) => L.push(`file '${n}'`, `duration ${Math.max(0.04, d).toFixed(3)}`);
         for (let i = 0; i < cl.length; i++) {
-          const a = Math.max(cl[i].a, done) - done, b = Math.min(cl[i].b, done + glen) - done;
+          const a = Math.max(cl[i].a, od) - od, b = Math.min(cl[i].b, od + ol) - od;
           if (b - a < 0.04) continue;
           if (a - t > 0.02) add('blank.png', a - t);
           add(`c${i}.png`, b - Math.max(a, t)); t = b;
         }
-        add('blank.png', Math.max(0.1, glen - t)); L.push(`file 'blank.png'`);
+        add('blank.png', Math.max(0.1, ol - t)); L.push(`file 'blank.png'`);
         await f.writeFile('subs.txt', enc(L.join('\n')));
         args.push('-f', 'concat', '-safe', '0', '-i', 'subs.txt');
       }
-      const vchain = burn ? `[0:v]fps=30,select='${sel}',setpts=N/30/TB${sc}[v0];[v0][1:v]overlay=0:0:format=auto[v]` : `[0:v]fps=30,select='${sel}',setpts=N/30/TB${sc}[v]`;
-      await f.writeFile('fc.txt', enc(`${vchain};[0:a]aselect='${sel}',asetpts=N/SR/TB[a]`));
+      /* 每段不同的效果：速度、淡入（第一段）、淡出（最後一段） */
+      const vf = vfx.slice(), af = [];
+      if (E.spd !== 1) { vf.push(`setpts=PTS/${E.spd}`); af.push(atempoChain(E.spd)); }
+      if (E.vol !== 100) af.push(`volume=${(E.vol / 100).toFixed(2)}`);
+      if (gi === 0 && E.fin) { vf.push(`fade=t=in:st=0:d=${E.fin}`); af.push(`afade=t=in:st=0:d=${E.fin}`); }
+      if (last && E.fout) { const s = Math.max(0, ol - E.fout).toFixed(3); vf.push(`fade=t=out:st=${s}:d=${E.fout}`); af.push(`afade=t=out:st=${s}:d=${E.fout}`); }
+      const vx = vf.length ? ',' + vf.join(',') : '', ax = af.length ? ',' + af.join(',') : '';
+      const vchain = burn ? `[0:v]fps=30,select='${sel}',setpts=N/30/TB${vx}[v0];[v0][1:v]overlay=0:0:format=auto[v]` : `[0:v]fps=30,select='${sel}',setpts=N/30/TB${vx}[v]`;
+      await f.writeFile('fc.txt', enc(`${vchain};[0:a]aselect='${sel}',asetpts=N/SR/TB${ax}[a]`));
       const pn = `p${gi}.mp4`; parts.push(pn); files.push(pn);
-      args.push('-filter_complex_script', 'fc.txt', '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', Q.preset, '-crf', String(Q.crf), '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', Q.ab, '-ar', '48000', '-t', glen.toFixed(3), pn);
+      args.push('-filter_complex_script', 'fc.txt', '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', Q.preset, '-crf', String(Q.crf), '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', Q.ab, '-ar', '48000', '-t', ol.toFixed(3), pn);
       lastLog = '';
       const timer = setInterval(() => {
         const m = /time=(\d+):(\d+):([\d.]+)/.exec(lastLog);
-        const tt = done + (m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0);
-        setBar('expBar', tt / kd); setStatus('expSt', `剪輯編碼中（第 ${gi + 1} / ${G.length} 段）：${fmt(tt)} / ${fmt(kd)}`);
+        const tt = od + (m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0);
+        setBar('expBar', tt / kdo); setStatus('expSt', `剪輯編碼中（第 ${gi + 1} / ${G.length} 段）：${fmt(tt)} / ${fmt(kdo)}`);
       }, 500);
       let code;
       try { code = await f.exec(args); } finally { clearInterval(timer); }
@@ -901,7 +1104,7 @@ $('exp').addEventListener('click', async () => {
     resUrl = URL.createObjectURL(new Blob([data.buffer], { type: 'video/mp4' }));
     resFile = { blob, name: `${today()}_${baseName()}_${burn ? '字幕版' : '剪輯後'}.${ext2}` };
     $('res').src = resUrl; $('resBox').hidden = false;
-    $('resInfo').textContent = `${ext2.toUpperCase()}，${mb(data.length)}（原檔 ${mb(S.file.size)}），長度 ${fmt(kd)}${burn ? '，已燒入字幕' : ''}`;
+    $('resInfo').textContent = `${ext2.toUpperCase()}，${mb(data.length)}（原檔 ${mb(S.file.size)}），長度 ${fmt(kdo)}${burn ? '，已燒入字幕' : ''}`;
     setBar('expBar', 1); setStatus('expSt', '完成！請在下方預覽，確認沒問題再按「下載這支影片」。');
     $('resBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
